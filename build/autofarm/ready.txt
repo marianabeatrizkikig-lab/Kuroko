@@ -1,1 +1,1 @@
-AutoFarmFortnite project archive is ready for Android build.
+AutoFarmFortnite project archive is ready for corrected Android build.
