@@ -37,6 +37,12 @@ jobs:
           unzip -t build/autofarm/project.zip
           mkdir project
           unzip -q build/autofarm/project.zip -d project
+          sed -i 's/"sair"])/"sair"))/' project/app/src/main/java/com/kuroko/autofarm/BotEngine.kt
+          sed -i 's/"settings"])/"settings"))/' project/app/src/main/java/com/kuroko/autofarm/BotEngine.kt
+          sed -i 's/"Sair da partida"])/"Sair da partida"))/' project/app/src/main/java/com/kuroko/autofarm/BotEngine.kt
+          sed -i 's/"confirmar"])/"confirmar"))/' project/app/src/main/java/com/kuroko/autofarm/BotEngine.kt
+          sed -i 's/val actions = listOf(/val actions: List<suspend () -> Unit> = listOf(/' project/app/src/main/java/com/kuroko/autofarm/BotEngine.kt
+          sed -i 's/layoutParameters =/layoutParams =/g' project/app/src/main/java/com/kuroko/autofarm/BotService.kt
       - name: Build debug APK
         run: gradle --no-daemon -p project assembleDebug
       - name: Upload APK
