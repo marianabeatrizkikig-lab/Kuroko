@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             web.evaluateJavascript(script, value -> {
                 if (!autoMode) return;
                 if (value != null) {
-                    Matcher stageMatcher = Pattern.compile("stage:(\\\\d+)").matcher(value);
+                    Matcher stageMatcher = Pattern.compile("stage:(\\d+)").matcher(value);
                     if (stageMatcher.find()) {
                         try { int detected = Integer.parseInt(stageMatcher.group(1)); if (detected > lastDetectedStage) { lastDetectedStage = detected; steps = Math.max(steps, detected - 1); updateSteps(); } } catch (Exception ignored) {}
                     }
