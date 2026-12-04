@@ -78,14 +78,11 @@ public class MainActivity extends Activity {
                     setStatus("Verificação humana necessária. Conclua-a na página para continuar.");
                     handler.postDelayed(this, 7000);
                 } else if (value != null && value.contains("clicked")) {
-                    actionClickedOnPage = true;
+                    actionClickedOnPage = false;
                     steps++;
                     updateSteps();
-                    setStatus("Etapa " + steps + " concluída. Aguardando o próximo endereço…");
-                    handler.postDelayed(() -> {
-                        actionClickedOnPage = false;
-                        if (autoMode) autoAdvance.run();
-                    }, 5000);
+                    setStatus("Etapa " + steps + " acionada. Aguardando a próxima etapa…");
+                    handler.postDelayed(this, 5000);
                 } else {
                     setStatus("Procurando o botão de continuação. Se a página exigir uma ação, faça-a abaixo.");
                     handler.postDelayed(this, 3500);
