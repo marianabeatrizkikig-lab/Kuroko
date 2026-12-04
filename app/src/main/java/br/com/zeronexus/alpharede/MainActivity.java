@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private boolean actionClickedOnPage = false;
     private boolean awaitingNavigation = false;
     private int steps = 0;
+    private int actionAttempts = 0;
 
     private final Runnable autoAdvance = new Runnable() {
         @Override public void run() {
@@ -75,7 +76,11 @@ public class MainActivity extends Activity {
                 "const disabled=!!e.disabled||e.getAttribute('aria-disabled')==='true';" +
                 "const ad=/doubleclick|googlesyndication|popunder|tracking|\\b(ad|ads|advertisement)\\b/.test(href);" +
                 "const match=labels.some(x=>t===x||t.includes(x));" +
-                "if(visible&&!disabled&&!ad&&match){e.click();return 'clicked:'+t;}" +
+                "if(visible&&!disabled&&!ad&&match){" +
+"const before=location.href;const a=e.closest('a[href]');const raw=(a?a.getAttribute('href'):e.getAttribute('href'))||e.getAttribute('data-href')||'';" +
+"try{if(e.form&&(e.type==='submit'||e.getAttribute('type')==='submit'))e.form.requestSubmit(e);else{e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,view:window}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,view:window}));e.click();}}catch(err){try{e.click();}catch(ignore){}}" +
+"if(raw&&!/^\\s*(javascript:|#|data:)/i.test(raw)){setTimeout(()=>{try{if(location.href===before){const dest=new URL(raw,location.href);if(/^https?:$/.test(dest.protocol))location.assign(dest.href);}}catch(ignore){}},1400);}" +
+"return 'clicked:'+t;}" +
                 "}" +
                 "const frames=d.querySelectorAll('iframe');for(const fr of frames){try{const r=scan(fr.contentWindow,depth+1);if(r)return r;}catch(e){}}" +
                 "return '';" +
@@ -90,9 +95,17 @@ public class MainActivity extends Activity {
                     actionClickedOnPage = true;
                     awaitingNavigation = true;
                     setStatus("Botão encontrado e acionado. Confirmando a abertura do próximo link…");
+                    actionAttempts++;
                     handler.postDelayed(() -> {
                         if (awaitingNavigation && autoMode) {
-                            setStatus("A página não confirmou a navegação automática. Toque em ‘IR PARA O LINK’ dentro da página para continuar.");
+                            awaitingNavigation = false;
+                            if (actionAttempts < 3) {
+                                setStatus("O botão não avançou. Tentando novamente de forma automática…");
+                                handler.postDelayed(this, 900);
+                            } else {
+                                autoMode = false;
+                                setStatus("O site não aceitou o acionamento automático. Pode exigir interação humana ou validação.");
+                            }
                         }
                     }, 7000);
                 } else {
@@ -296,6 +309,7 @@ public class MainActivity extends Activity {
                 }
                 awaitingNavigation = false;
                 actionClickedOnPage = false;
+                actionAttempts = 0;
                 setStatus("Abrindo " + hostOf(url) + "…");
             }
             @Override public void onPageFinished(WebView view, String url) {
@@ -342,6 +356,7 @@ public class MainActivity extends Activity {
         updateSteps();
         actionClickedOnPage = false;
         awaitingNavigation = false;
+        actionAttempts = 0;
         autoMode = true;
         handler.removeCallbacks(autoAdvance);
         web.loadUrl(value);
