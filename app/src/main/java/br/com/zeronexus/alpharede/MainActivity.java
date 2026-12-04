@@ -57,21 +57,27 @@ public class MainActivity extends Activity {
             }
             String script =
                 "(function(){" +
-                "const clean=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();" +
-                "const body=clean(document.body?document.body.innerText:'');" +
-                "if(/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|robot/.test(body)) return 'human';" +
-                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','próximo','proximo','continue to destination','prosseguir'];" +
-                "const nodes=[...document.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button]')];" +
+                "const norm=s=>(s||'').normalize('NFD').replace(/[\\\\u0300-\\\\u036f]/g,'').replace(/\\\\s+/g,' ').trim().toLowerCase();" +
+                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar'];" +
+                "function scan(w,depth){" +
+                "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
+                "const body=norm(d.body.innerText||d.body.textContent||'');" +
+                "if(/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|nao sou um robo/.test(body))return 'human';" +
+                "const nodes=d.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button],[onclick]');" +
                 "for(const e of nodes){" +
-                "const t=clean(e.innerText||e.value||e.getAttribute('aria-label')||e.title);" +
-                "const href=clean(e.getAttribute('href'));" +
+                "let t=norm((e.innerText||e.textContent||'')+' '+(e.value||'')+' '+(e.getAttribute('aria-label')||'')+' '+(e.title||''));" +
+                "if(!t){const im=e.querySelector('img');if(im)t=norm(im.alt||im.title||'');}" +
+                "const href=norm(e.getAttribute('href')||e.getAttribute('data-href')||'');" +
                 "const visible=!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);" +
                 "const disabled=!!e.disabled||e.getAttribute('aria-disabled')==='true';" +
-                "const ad=/advert|ads|banner|sponsor|promo|popunder|doubleclick|tracking/.test(href);" +
-                "const match=labels.some(x=>t===x||t.startsWith(x+' '));" +
+                "const ad=/doubleclick|googlesyndication|popunder|tracking|\\\\b(ad|ads|advertisement)\\\\b/.test(href);" +
+                "const match=labels.some(x=>t===x||t.includes(x));" +
                 "if(visible&&!disabled&&!ad&&match){e.click();return 'clicked:'+t;}" +
                 "}" +
-                "return 'waiting';})()";
+                "const frames=d.querySelectorAll('iframe');for(const fr of frames){try{const r=scan(fr.contentWindow,depth+1);if(r)return r;}catch(e){}}" +
+                "return '';" +
+                "}" +
+                "return scan(window,0)||'waiting';})()";
             web.evaluateJavascript(script, value -> {
                 if (!autoMode) return;
                 if (value != null && value.contains("human")) {
