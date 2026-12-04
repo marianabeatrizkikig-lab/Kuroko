@@ -33,7 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final String START_URL = "https://alpharede.com/5ICURQBKD65";
+    private static final String START_URL = "https://encurtalink.online/Proxy58";
     private static final int MAX_STEPS = 40;
     private static final int BG = Color.rgb(7, 13, 27);
     private static final int PANEL = Color.rgb(16, 27, 47);
@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
             String script =
                 "(function(){" +
                 "const norm=s=>(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').trim().toLowerCase();" +
-                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar','continue to link','unlock link','liberar link','desbloquear link','continuar para o link'];" +
+                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar','clique aqui para prosseguir','continue to link','unlock link','liberar link','desbloquear link','continuar para o link'];" +
                 "function scan(w,depth){" +
                 "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
                 "const body=norm(d.body.innerText||d.body.textContent||'');" +
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
                     setStatus("Esta etapa exige uma ação manual no próprio site. Após concluir, o FARM continuará procurando o botão de prosseguir.");
                     handler.postDelayed(this, 2500);
                 } else if (value != null && value.contains("human")) {
-                    setStatus("Verificação humana necessária. Conclua-a na página para continuar.");
+                    setStatus("EncurtaNet: marque o CAPTCHA do Cloudflare na página. Depois da validação, o FARM retomará a procura pelo botão CONTINUE.");
                     handler.postDelayed(this, 7000);
                 } else if (value != null && value.contains("clicked")) {
                     actionClickedOnPage = true;
