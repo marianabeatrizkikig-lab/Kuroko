@@ -29,7 +29,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
         run: |
-          echo "Building FARM 1.2.2 - WebView popup navigation fix"
+          echo "Building FARM 1.2.3 - WebView popup navigation fix"
           gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
