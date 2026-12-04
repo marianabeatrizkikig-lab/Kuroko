@@ -1,11 +1,15 @@
 package br.com.zeronexus.alpharede;
+
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Color;
-import android.webkit.WebChromeClient;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -16,108 +20,303 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.text.TextUtils;
+import android.view.View;
+import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import java.net.URI;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final String START_URL = "https://alpharede.com/5ICURQBKD65";
-    private static final int MAX_STEPS = 120;
+    private static final int MAX_STEPS = 40;
+    private static final int BG = Color.rgb(7, 13, 27);
+    private static final int PANEL = Color.rgb(16, 27, 47);
+    private static final int GREEN = Color.rgb(43, 224, 126);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<String> visited = new LinkedHashSet<>();
     private EditText urlInput;
-    private TextView status, history;
+    private TextView status, history, stepCount;
     private WebView web;
     private boolean autoMode = true;
+    private boolean actionClickedOnPage = false;
     private int steps = 0;
 
     private final Runnable autoAdvance = new Runnable() {
         @Override public void run() {
             if (!autoMode || web == null || isFinishing()) return;
             if (steps >= MAX_STEPS) {
-                setStatus("Limite de " + MAX_STEPS + " etapas atingido. Toque em Continuar para retomar.");
-                autoMode = false; return;
+                setStatus("Limite de segurança atingido. Toque em Continuar para retomar.");
+                autoMode = false;
+                return;
             }
-            web.evaluateJavascript("(function() {" +
-                "const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();" +
-                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','próximo','proximo','skip ad','pular anúncio','pular anuncio'];" +
-                "const els=[...document.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button]')];" +
-                "for(const e of els){const t=norm(e.innerText||e.value||e.getAttribute('aria-label'));" +
+            if (actionClickedOnPage) {
+                setStatus("Aguardando a próxima etapa carregar…");
+                handler.postDelayed(this, 4500);
+                return;
+            }
+            String script =
+                "(function(){" +
+                "const clean=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();" +
+                "const body=clean(document.body?document.body.innerText:'');" +
+                "if(/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|robot/.test(body)) return 'human';" +
+                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','próximo','proximo','continue to destination','prosseguir'];" +
+                "const nodes=[...document.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button]')];" +
+                "for(const e of nodes){" +
+                "const t=clean(e.innerText||e.value||e.getAttribute('aria-label')||e.title);" +
+                "const href=clean(e.getAttribute('href'));" +
                 "const visible=!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);" +
-                "if(visible&&!e.disabled&&labels.some(x=>t===x||t.includes(x))){e.click();return 'clicked:'+t;}}" +
-                "return 'waiting';})()", value -> {
-                    if (!autoMode) return;
-                    if (value != null && value.contains("clicked")) {
-                        steps++; setStatus("Etapa automática " + steps + " — aguardando próxima página…");
-                        handler.postDelayed(this, 3500);
-                    } else {
-                        setStatus("Aguardando a página. Se houver CAPTCHA ou confirmação, conclua na tela.");
-                        handler.postDelayed(this, 5000);
-                    }
-                });
+                "const disabled=!!e.disabled||e.getAttribute('aria-disabled')==='true';" +
+                "const ad=/advert|ads|banner|sponsor|promo|popunder|doubleclick|tracking/.test(href);" +
+                "const match=labels.some(x=>t===x||t.startsWith(x+' '));" +
+                "if(visible&&!disabled&&!ad&&match){e.click();return 'clicked:'+t;}" +
+                "}" +
+                "return 'waiting';})()";
+            web.evaluateJavascript(script, value -> {
+                if (!autoMode) return;
+                if (value != null && value.contains("human")) {
+                    setStatus("Verificação humana necessária. Conclua-a na página para continuar.");
+                    handler.postDelayed(this, 7000);
+                } else if (value != null && value.contains("clicked")) {
+                    actionClickedOnPage = true;
+                    steps++;
+                    updateSteps();
+                    setStatus("Etapa " + steps + " concluída. Aguardando o próximo endereço…");
+                    handler.postDelayed(this, 5000);
+                } else {
+                    setStatus("Procurando o botão de continuação. Se a página exigir uma ação, faça-a abaixo.");
+                    handler.postDelayed(this, 3500);
+                }
+            });
         }
     };
 
     @Override public void onCreate(Bundle state) {
-        super.onCreate(state); buildUi(); web.loadUrl(START_URL);
+        super.onCreate(state);
+        buildUi();
+        web.loadUrl(START_URL);
     }
+
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return t;
+    }
+
+    private Button actionButton(String label, int color, int textColor) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(12);
+        b.setAllCaps(false);
+        b.setTextColor(textColor);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setBackground(rounded(color, 24));
+        b.setPadding(8, 4, 8, 4);
+        return b;
+    }
+
     private void buildUi() {
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(18,18,18,10);
-        outer.setBackgroundColor(Color.WHITE);
-        TextView title = new TextView(this); title.setText("FARM");
-        title.setTextSize(22); title.setTextColor(Color.rgb(20,35,55)); title.setPadding(0,0,0,12);
-        outer.addView(title);
-        urlInput = new EditText(this); urlInput.setSingleLine(true); urlInput.setText(START_URL);
-        urlInput.setTextSize(13); urlInput.setHint("Cole um link encurtado");
-        outer.addView(urlInput,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(16, 12, 16, 8);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(2, 4, 2, 12);
+        TextView mark = text("➜", 30, GREEN, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(rounded(PANEL, 48));
+        header.addView(mark, new LinearLayout.LayoutParams(48, 48));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(12, 0, 0, 0);
+        names.addView(text("FARM", 23, Color.WHITE, true));
+        names.addView(text("LINK ASSISTANT  •  NAVEGAÇÃO", 9, GREEN, true));
+        header.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(header);
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(16, 14, 16, 14);
+        hero.setBackground(rounded(PANEL, 20));
+        TextView heroTitle = text("Continue de onde parou", 17, Color.WHITE, true);
+        hero.addView(heroTitle);
+        TextView heroSub = text("O FARM identifica botões comuns de continuação e acompanha cada etapa.", 12, Color.rgb(174, 190, 211), false);
+        heroSub.setPadding(0, 5, 0, 0);
+        hero.addView(heroSub);
+        LinearLayout statRow = new LinearLayout(this);
+        statRow.setGravity(Gravity.CENTER_VERTICAL);
+        statRow.setPadding(0, 10, 0, 0);
+        stepCount = text("ETAPAS: 0", 11, GREEN, true);
+        statRow.addView(stepCount);
+        TextView privacy = text("  •  CAPTCHA manual", 10, Color.rgb(174, 190, 211), false);
+        statRow.addView(privacy);
+        hero.addView(statRow);
+        root.addView(hero);
+
+        urlInput = new EditText(this);
+        urlInput.setSingleLine(true);
+        urlInput.setText(START_URL);
+        urlInput.setTextSize(13);
+        urlInput.setTextColor(Color.WHITE);
+        urlInput.setHintTextColor(Color.rgb(133, 151, 177));
+        urlInput.setHint("Cole aqui o link");
+        urlInput.setPadding(14, 4, 14, 4);
+        urlInput.setBackground(rounded(PANEL, 14));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, 52);
+        inputParams.setMargins(0, 12, 0, 8);
+        root.addView(urlInput, inputParams);
+
         LinearLayout controls = new LinearLayout(this);
-        Button start = new Button(this); start.setText("Iniciar"); start.setOnClickListener(v -> startLink());
-        controls.addView(start,new LinearLayout.LayoutParams(0,-2,1));
-        Button pause = new Button(this); pause.setText("Pausar"); pause.setOnClickListener(v -> {
-            autoMode=false; handler.removeCallbacks(autoAdvance); setStatus("Automação pausada.");
-        }); controls.addView(pause,new LinearLayout.LayoutParams(0,-2,1));
-        Button resume = new Button(this); resume.setText("Continuar"); resume.setOnClickListener(v -> {
-            autoMode=true; handler.removeCallbacks(autoAdvance); handler.postDelayed(autoAdvance,500);
-            setStatus("Automação ativada.");
-        }); controls.addView(resume,new LinearLayout.LayoutParams(0,-2,1)); outer.addView(controls);
-        status = new TextView(this); status.setTextColor(Color.DKGRAY); status.setTextSize(13);
-        status.setPadding(0,5,0,8); outer.addView(status);
-        TextView histTitle = new TextView(this); histTitle.setText("Histórico de páginas");
-        histTitle.setTextColor(Color.BLACK); histTitle.setTextSize(14); outer.addView(histTitle);
-        history = new TextView(this); history.setTextColor(Color.DKGRAY); history.setTextSize(11);
-        ScrollView historyScroll = new ScrollView(this); historyScroll.addView(history);
-        outer.addView(historyScroll,new LinearLayout.LayoutParams(-1,90));
-        web = new WebView(this); web.setBackgroundColor(Color.WHITE);
-        web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        Button start = actionButton("Iniciar", GREEN, Color.rgb(4, 20, 14));
+        start.setOnClickListener(v -> startLink());
+        controls.addView(start, new LinearLayout.LayoutParams(0, 48, 1));
+        Button pause = actionButton("Pausar", Color.rgb(38, 53, 76), Color.WHITE);
+        pause.setOnClickListener(v -> {
+            autoMode = false;
+            handler.removeCallbacks(autoAdvance);
+            setStatus("Automação pausada.");
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 48, 1);
+        p.setMargins(7, 0, 7, 0);
+        controls.addView(pause, p);
+        Button resume = actionButton("Retomar", Color.rgb(38, 53, 76), Color.WHITE);
+        resume.setOnClickListener(v -> {
+            autoMode = true;
+            actionClickedOnPage = false;
+            handler.removeCallbacks(autoAdvance);
+            handler.postDelayed(autoAdvance, 500);
+            setStatus("Automação retomada.");
+        });
+        controls.addView(resume, new LinearLayout.LayoutParams(0, 48, 1));
+        LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(-1, -2);
+        controlParams.setMargins(0, 0, 0, 10);
+        root.addView(controls, controlParams);
+
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(12, 9, 12, 9);
+        statusCard.setBackground(rounded(Color.rgb(12, 37, 38), 12));
+        status = text("Preparando navegador…", 11, Color.rgb(192, 225, 215), false);
+        statusCard.addView(status);
+        root.addView(statusCard);
+
+        TextView histTitle = text("HISTÓRICO DE NAVEGAÇÃO", 10, Color.rgb(143, 164, 191), true);
+        histTitle.setPadding(2, 10, 0, 5);
+        root.addView(histTitle);
+        history = text("As páginas visitadas aparecerão aqui.", 10, Color.rgb(154, 172, 197), false);
+        ScrollView historyScroll = new ScrollView(this);
+        historyScroll.setBackground(rounded(PANEL, 10));
+        historyScroll.setPadding(9, 7, 9, 7);
+        historyScroll.addView(history);
+        root.addView(historyScroll, new LinearLayout.LayoutParams(-1, 62));
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.WHITE);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
-        CookieManager cookieManager = CookieManager.getInstance();
-        cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(web, true);
-        web.getSettings().setLoadsImagesAutomatically(true); web.getSettings().setSupportMultipleWindows(false);
+        web.getSettings().setSupportMultipleWindows(false);
+        web.getSettings().setLoadsImagesAutomatically(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, true);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return false; }
-            @Override public void onPageFinished(WebView view,String url) {
-                if(visited.add(url)) history.append(url + "\n\n");
-                setStatus("Página carregada: " + hostOf(url));
-                if(autoMode){handler.removeCallbacks(autoAdvance);handler.postDelayed(autoAdvance,2200);}
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return false;
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                actionClickedOnPage = false;
+                setStatus("Abrindo " + hostOf(url) + "…");
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (visited.add(url)) {
+                    if (history.getText().toString().startsWith("As páginas")) history.setText("");
+                    history.append("• " + hostOf(url) + "\n");
+                }
+                setStatus("Página pronta: " + hostOf(url));
+                if (autoMode) {
+                    handler.removeCallbacks(autoAdvance);
+                    handler.postDelayed(autoAdvance, 1800);
+                }
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) setStatus("Falha ao carregar. Verifique a conexão e tente novamente.");
             }
         });
-        outer.addView(web,new LinearLayout.LayoutParams(-1,0,1)); setContentView(outer);
+
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
         setStatus("Pronto para iniciar.");
     }
+
     private void startLink() {
-        String value=urlInput.getText().toString().trim();
-        if(TextUtils.isEmpty(value)){Toast.makeText(this,"Cole um link primeiro.",Toast.LENGTH_SHORT).show();return;}
-        if(!value.startsWith("https://")&&!value.startsWith("http://")) value="https://"+value;
-        visited.clear();history.setText("");steps=0;autoMode=true;handler.removeCallbacks(autoAdvance);web.loadUrl(value);
+        String value = urlInput.getText().toString().trim();
+        if (TextUtils.isEmpty(value)) {
+            Toast.makeText(this, "Cole um link primeiro.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!value.matches("(?i)^https?://.*")) value = "https://" + value;
+        try {
+            URI uri = URI.create(value);
+            if (uri.getHost() == null) throw new IllegalArgumentException();
+        } catch (Exception e) {
+            Toast.makeText(this, "Endereço inválido.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
+            .hideSoftInputFromWindow(urlInput.getWindowToken(), 0);
+        visited.clear();
+        history.setText("");
+        steps = 0;
+        updateSteps();
+        actionClickedOnPage = false;
+        autoMode = true;
+        handler.removeCallbacks(autoAdvance);
+        web.loadUrl(value);
+        setStatus("Iniciando navegação automática…");
     }
-    private String hostOf(String value){try{return URI.create(value).getHost();}catch(Exception e){return value;}}
-    private void setStatus(String value){if(status!=null)status.setText(value);}
-    @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){
+
+    private void updateSteps() {
+        if (stepCount != null) stepCount.setText("ETAPAS: " + steps);
+    }
+
+    private String hostOf(String value) {
+        try { return URI.create(value).getHost(); }
+        catch (Exception e) { return value; }
+    }
+
+    private void setStatus(String value) {
+        if (status != null) status.setText(value);
+    }
+
+    @Override public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if(web!=null){web.stopLoading();web.destroy();web=null;} super.onDestroy();
+        if (web != null) {
+            web.stopLoading();
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
     }
 }
