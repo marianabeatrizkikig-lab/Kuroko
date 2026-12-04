@@ -29,6 +29,8 @@ import android.content.Context;
 import java.net.URI;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final String START_URL = "https://alpharede.com/5ICURQBKD65";
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
     private int steps = 0;
     private int actionAttempts = 0;
     private String lastPageUrl = null;
+    private int lastDetectedStage = 0;
 
     private final Runnable autoAdvance = new Runnable() {
         @Override public void run() {
@@ -63,7 +66,7 @@ public class MainActivity extends Activity {
             String script =
                 "(function(){" +
                 "const norm=s=>(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').trim().toLowerCase();" +
-                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar'];" +
+                "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar','continue to link','unlock link','liberar link','desbloquear link','continuar para o link'];" +
                 "function scan(w,depth){" +
                 "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
                 "const body=norm(d.body.innerText||d.body.textContent||'');" +
@@ -86,9 +89,15 @@ public class MainActivity extends Activity {
                 "const frames=d.querySelectorAll('iframe');for(const fr of frames){try{const r=scan(fr.contentWindow,depth+1);if(r)return r;}catch(e){}}" +
                 "return '';" +
                 "}" +
-                "return scan(window,0)||'waiting';})()";
+                "const found=scan(window,0)||'waiting';const m=bodyStage();return (m?'stage:'+m+'|':'')+found;function bodyStage(){try{const s=norm(document.body.innerText||'');const x=s.match(/(?:etapa|step)?\\s*(\\d{1,2})\\s*\\/\\s*(\\d{1,2})/);return x?x[1]:'';}catch(e){return '';}}})()";
             web.evaluateJavascript(script, value -> {
                 if (!autoMode) return;
+                if (value != null) {
+                    Matcher stageMatcher = Pattern.compile("stage:(\\\\d+)").matcher(value);
+                    if (stageMatcher.find()) {
+                        try { int detected = Integer.parseInt(stageMatcher.group(1)); if (detected > lastDetectedStage) { lastDetectedStage = detected; steps = Math.max(steps, detected - 1); updateSteps(); } } catch (Exception ignored) {}
+                    }
+                }
                 if (value != null && value.contains("ad_required")) {
                     setStatus("Esta etapa exige uma ação manual no próprio site. Após concluir, o FARM continuará procurando o botão de prosseguir.");
                     handler.postDelayed(this, 2500);
@@ -363,6 +372,7 @@ public class MainActivity extends Activity {
         awaitingNavigation = false;
         actionAttempts = 0;
         lastPageUrl = null;
+        lastDetectedStage = 0;
         autoMode = true;
         handler.removeCallbacks(autoAdvance);
         web.loadUrl(value);
