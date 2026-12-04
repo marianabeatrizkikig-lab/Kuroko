@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
                 "function scan(w,depth){" +
                 "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
                 "const body=norm(d.body.innerText||d.body.textContent||'');" +
-                "if(/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|nao sou um robo/.test(body))return 'human';" +
+                "const humanChallenge=/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|nao sou um robo|marque a caixa/.test(body);" +
                 "const nodes=d.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button],[onclick]');" +
                 "for(const e of nodes){" +
                 "let t=norm((e.innerText||e.textContent||'')+' '+(e.value||'')+' '+(e.getAttribute('aria-label')||'')+' '+(e.title||''));" +
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
 "return 'clicked:'+t;}" +
                 "}" +
                 "const frames=d.querySelectorAll('iframe');for(const fr of frames){try{const r=scan(fr.contentWindow,depth+1);if(r)return r;}catch(e){}}" +
-                "return '';" +
+                "return humanChallenge?'human':'';" +
                 "}" +
                 "const found=scan(window,0)||'waiting';const m=bodyStage();return (m?'stage:'+m+'|':'')+found;function bodyStage(){try{const s=norm(document.body.innerText||'');const x=s.match(/(?:etapa|step)?\\s*(\\d{1,2})\\s*\\/\\s*(\\d{1,2})/);return x?x[1]:'';}catch(e){return '';}}})()";
             web.evaluateJavascript(script, value -> {
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
                     handler.postDelayed(this, 2500);
                 } else if (value != null && value.contains("human")) {
                     setStatus("EncurtaNet: marque o CAPTCHA do Cloudflare na página. Depois da validação, o FARM retomará a procura pelo botão CONTINUE.");
-                    handler.postDelayed(this, 7000);
+                    handler.postDelayed(this, 2500);
                 } else if (value != null && value.contains("clicked")) {
                     actionClickedOnPage = true;
                     awaitingNavigation = true;
