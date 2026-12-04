@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private boolean awaitingNavigation = false;
     private int steps = 0;
     private int actionAttempts = 0;
+    private String lastPageUrl = null;
 
     private final Runnable autoAdvance = new Runnable() {
         @Override public void run() {
@@ -88,7 +89,10 @@ public class MainActivity extends Activity {
                 "return scan(window,0)||'waiting';})()";
             web.evaluateJavascript(script, value -> {
                 if (!autoMode) return;
-                if (value != null && value.contains("human")) {
+                if (value != null && value.contains("ad_required")) {
+                    setStatus("Esta etapa exige uma ação manual no próprio site. Após concluir, o FARM continuará procurando o botão de prosseguir.");
+                    handler.postDelayed(this, 2500);
+                } else if (value != null && value.contains("human")) {
                     setStatus("Verificação humana necessária. Conclua-a na página para continuar.");
                     handler.postDelayed(this, 7000);
                 } else if (value != null && value.contains("clicked")) {
@@ -303,10 +307,11 @@ public class MainActivity extends Activity {
                 return false;
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                if (awaitingNavigation) {
+                if (lastPageUrl != null && !lastPageUrl.equals(url)) {
                     steps++;
                     updateSteps();
                 }
+                lastPageUrl = url;
                 awaitingNavigation = false;
                 actionClickedOnPage = false;
                 actionAttempts = 0;
@@ -357,6 +362,7 @@ public class MainActivity extends Activity {
         actionClickedOnPage = false;
         awaitingNavigation = false;
         actionAttempts = 0;
+        lastPageUrl = null;
         autoMode = true;
         handler.removeCallbacks(autoAdvance);
         web.loadUrl(value);
