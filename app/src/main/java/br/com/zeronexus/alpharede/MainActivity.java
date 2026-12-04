@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private boolean autoMode = true;
     private boolean actionClickedOnPage = false;
+    private boolean awaitingNavigation = false;
     private int steps = 0;
 
     private final Runnable autoAdvance = new Runnable() {
@@ -52,8 +54,9 @@ public class MainActivity extends Activity {
                 autoMode = false;
                 return;
             }
-            if (actionClickedOnPage) {
-                actionClickedOnPage = false;
+            if (awaitingNavigation) {
+                setStatus("Botão acionado. Aguardando a página de destino… Se nada acontecer, toque no botão da página.");
+                return;
             }
             String script =
                 "(function(){" +
@@ -84,11 +87,14 @@ public class MainActivity extends Activity {
                     setStatus("Verificação humana necessária. Conclua-a na página para continuar.");
                     handler.postDelayed(this, 7000);
                 } else if (value != null && value.contains("clicked")) {
-                    actionClickedOnPage = false;
-                    steps++;
-                    updateSteps();
-                    setStatus("Etapa " + steps + " acionada. Aguardando a próxima etapa…");
-                    handler.postDelayed(this, 5000);
+                    actionClickedOnPage = true;
+                    awaitingNavigation = true;
+                    setStatus("Botão encontrado e acionado. Confirmando a abertura do próximo link…");
+                    handler.postDelayed(() -> {
+                        if (awaitingNavigation && autoMode) {
+                            setStatus("A página não confirmou a navegação automática. Toque em ‘IR PARA O LINK’ dentro da página para continuar.");
+                        }
+                    }, 7000);
                 } else {
                     setStatus("Procurando o botão de continuação. Se a página exigir uma ação, faça-a abaixo.");
                     handler.postDelayed(this, 3500);
@@ -235,18 +241,44 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
-        web.getSettings().setSupportMultipleWindows(false);
+        web.getSettings().setSupportMultipleWindows(true);
         web.getSettings().setLoadsImagesAutomatically(true);
         web.getSettings().setMediaPlaybackRequiresUserGesture(true);
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, true);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                WebView popup = new WebView(MainActivity.this);
+                popup.getSettings().setJavaScriptEnabled(true);
+                popup.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView child, WebResourceRequest request) {
+                        web.loadUrl(request.getUrl().toString());
+                        child.destroy();
+                        return true;
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView child, String url) {
+                        web.loadUrl(url);
+                        child.destroy();
+                        return true;
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popup);
+                resultMsg.sendToTarget();
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (awaitingNavigation) {
+                    steps++;
+                    updateSteps();
+                }
+                awaitingNavigation = false;
                 actionClickedOnPage = false;
                 setStatus("Abrindo " + hostOf(url) + "…");
             }
@@ -256,6 +288,7 @@ public class MainActivity extends Activity {
                     history.append("• " + hostOf(url) + "\n");
                 }
                 setStatus("Página pronta: " + hostOf(url));
+                view.evaluateJavascript("(function(){try{window.open=function(u){if(u){window.location.href=u;}return window;};document.addEventListener('click',function(ev){var a=ev.target&&ev.target.closest?ev.target.closest('a[target=_blank]'):null;if(a){a.removeAttribute('target');}},true);}catch(e){}})();", null);
                 if (autoMode) {
                     handler.removeCallbacks(autoAdvance);
                     handler.postDelayed(autoAdvance, 1800);
@@ -292,6 +325,7 @@ public class MainActivity extends Activity {
         steps = 0;
         updateSteps();
         actionClickedOnPage = false;
+        awaitingNavigation = false;
         autoMode = true;
         handler.removeCallbacks(autoAdvance);
         web.loadUrl(value);
