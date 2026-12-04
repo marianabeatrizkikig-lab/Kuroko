@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Color;
 import android.webkit.WebChromeClient;
+import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -64,7 +65,7 @@ public class MainActivity extends Activity {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(18,18,18,10);
         outer.setBackgroundColor(Color.WHITE);
-        TextView title = new TextView(this); title.setText("AlphaRede Auto Resolver");
+        TextView title = new TextView(this); title.setText("FARM");
         title.setTextSize(22); title.setTextColor(Color.rgb(20,35,55)); title.setPadding(0,0,0,12);
         outer.addView(title);
         urlInput = new EditText(this); urlInput.setSingleLine(true); urlInput.setText(START_URL);
@@ -89,6 +90,10 @@ public class MainActivity extends Activity {
         outer.addView(historyScroll,new LinearLayout.LayoutParams(-1,90));
         web = new WebView(this); web.setBackgroundColor(Color.WHITE);
         web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(web, true);
         web.getSettings().setLoadsImagesAutomatically(true); web.getSettings().setSupportMultipleWindows(false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
