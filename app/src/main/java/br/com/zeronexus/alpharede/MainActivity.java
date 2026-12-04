@@ -70,6 +70,9 @@ public class MainActivity extends Activity {
                 "function scan(w,depth){" +
                 "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
                 "const body=norm(d.body.innerText||d.body.textContent||'');" +
+                "const host=(w.location.hostname||'').toLowerCase();"+
+                "const casinoWords=/(cassino|casino|slots|roleta|apostas esportivas|sportsbook|jogue agora|bonus.{0,20}deposito)/.test(body);"+
+                "if(casinoWords&&!/(encurtalink\\.online|alpharede\\.com)/.test(host))return 'casino';"+
                 "const humanChallenge=/captcha|recaptcha|hcaptcha|cloudflare|verify you are human|verifique que voce e humano|confirme que voce e humano|nao sou um robo|marque a caixa/.test(body);" +
                 "const nodes=d.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button],[onclick]');" +
                 "for(const e of nodes){" +
@@ -87,6 +90,7 @@ public class MainActivity extends Activity {
 "return 'clicked:'+t;}" +
                 "}" +
                 "const frames=d.querySelectorAll('iframe');for(const fr of frames){try{const r=scan(fr.contentWindow,depth+1);if(r)return r;}catch(e){}}" +
+                "try{const y=Math.max(280,Math.floor((w.innerHeight||600)*0.72));w.scrollBy(0,y);const els=d.querySelectorAll('body,main,article,[class*=content],[class*=container],div');for(const el of els){if(el.scrollHeight>el.clientHeight+120&&el.clientHeight>100){const st=getComputedStyle(el);if(/auto|scroll/.test(st.overflowY))el.scrollTop=Math.min(el.scrollTop+y,el.scrollHeight);}}}catch(e){}"+
                 "return humanChallenge?'human':'';" +
                 "}" +
                 "const found=scan(window,0)||'waiting';const m=bodyStage();return (m?'stage:'+m+'|':'')+found;function bodyStage(){try{const s=norm(document.body.innerText||'');const x=s.match(/(?:etapa|step)?\\s*(\\d{1,2})\\s*\\/\\s*(\\d{1,2})/);return x?x[1]:'';}catch(e){return '';}}})()";
@@ -101,6 +105,15 @@ public class MainActivity extends Activity {
                 if (value != null && value.contains("ad_required")) {
                     setStatus("Esta etapa exige uma ação manual no próprio site. Após concluir, o FARM continuará procurando o botão de prosseguir.");
                     handler.postDelayed(this, 2500);
+                } else if (value != null && value.contains("casino")) {
+                    setStatus("Página de cassino/anúncio detectada. Voltando automaticamente ao encurtador…");
+                    if (web.canGoBack()) {
+                        web.goBack();
+                        handler.postDelayed(this, 2200);
+                    } else {
+                        autoMode = false;
+                        setStatus("Página suspeita detectada, mas não há etapa anterior no histórico.");
+                    }
                 } else if (value != null && value.contains("human")) {
                     setStatus("EncurtaNet: marque o CAPTCHA do Cloudflare na página. Depois da validação, o FARM retomará a procura pelo botão CONTINUE.");
                     handler.postDelayed(this, 2500);
