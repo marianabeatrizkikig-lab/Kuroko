@@ -249,20 +249,36 @@ public class MainActivity extends Activity {
         cookies.setAcceptThirdPartyCookies(web, true);
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                WebView popup = new WebView(MainActivity.this);
+                final WebView popup = new WebView(MainActivity.this);
                 popup.getSettings().setJavaScriptEnabled(true);
+                popup.getSettings().setDomStorageEnabled(true);
+                popup.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+                popup.getSettings().setSupportMultipleWindows(true);
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true);
                 popup.setWebViewClient(new WebViewClient() {
+                    private boolean forwarded = false;
+                    private void forward(String url) {
+                        if (forwarded || url == null || url.equals("about:blank")) return;
+                        forwarded = true;
+                        web.post(() -> web.loadUrl(url));
+                        handler.postDelayed(() -> {
+                            try { root.removeView(popup); popup.stopLoading(); popup.destroy(); } catch (Exception ignored) {}
+                        }, 250);
+                    }
                     @Override public boolean shouldOverrideUrlLoading(WebView child, WebResourceRequest request) {
-                        web.loadUrl(request.getUrl().toString());
-                        child.destroy();
+                        forward(request.getUrl().toString());
                         return true;
                     }
                     @Override public boolean shouldOverrideUrlLoading(WebView child, String url) {
-                        web.loadUrl(url);
-                        child.destroy();
+                        forward(url);
                         return true;
                     }
+                    @Override public void onPageStarted(WebView child, String url, android.graphics.Bitmap favicon) {
+                        forward(url);
+                    }
                 });
+                root.addView(popup, new LinearLayout.LayoutParams(1, 1));
+                popup.setVisibility(View.INVISIBLE);
                 WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
                 transport.setWebView(popup);
                 resultMsg.sendToTarget();
