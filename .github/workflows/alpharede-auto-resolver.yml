@@ -29,7 +29,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
         run: |
-          echo "Building FARM 1.2"
+          echo "Building FARM 1.2.1"
           gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
