@@ -53,9 +53,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (actionClickedOnPage) {
-                setStatus("Aguardando a próxima etapa carregar…");
-                handler.postDelayed(this, 4500);
-                return;
+                actionClickedOnPage = false;
             }
             String script =
                 "(function(){" +
@@ -84,7 +82,10 @@ public class MainActivity extends Activity {
                     steps++;
                     updateSteps();
                     setStatus("Etapa " + steps + " concluída. Aguardando o próximo endereço…");
-                    handler.postDelayed(this, 5000);
+                    handler.postDelayed(() -> {
+                        actionClickedOnPage = false;
+                        if (autoMode) autoAdvance.run();
+                    }, 5000);
                 } else {
                     setStatus("Procurando o botão de continuação. Se a página exigir uma ação, faça-a abaixo.");
                     handler.postDelayed(this, 3500);
