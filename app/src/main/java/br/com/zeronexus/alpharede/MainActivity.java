@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
             }
             String script =
                 "(function(){" +
-                "const norm=s=>(s||'').normalize('NFD').replace(/[\\\\u0300-\\\\u036f]/g,'').replace(/\\\\s+/g,' ').trim().toLowerCase();" +
+                "const norm=s=>(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').trim().toLowerCase();" +
                 "const labels=['continue','continuar','get link','obter link','go to link','ir para o link','next','proximo','proxima','prosseguir','acessar link','clique para continuar'];" +
                 "function scan(w,depth){" +
                 "if(depth>3)return '';let d;try{d=w.document;if(!d||!d.body)return '';}catch(e){return '';}" +
@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
                 "const href=norm(e.getAttribute('href')||e.getAttribute('data-href')||'');" +
                 "const visible=!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);" +
                 "const disabled=!!e.disabled||e.getAttribute('aria-disabled')==='true';" +
-                "const ad=/doubleclick|googlesyndication|popunder|tracking|\\\\b(ad|ads|advertisement)\\\\b/.test(href);" +
+                "const ad=/doubleclick|googlesyndication|popunder|tracking|\\b(ad|ads|advertisement)\\b/.test(href);" +
                 "const match=labels.some(x=>t===x||t.includes(x));" +
                 "if(visible&&!disabled&&!ad&&match){e.click();return 'clicked:'+t;}" +
                 "}" +
