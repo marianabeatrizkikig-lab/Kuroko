@@ -1,0 +1,38 @@
+name: Build AlphaRede Resolver APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'AlphaRedeAutoResolver-project.zip.b64'
+      - '.github/workflows/alpharede-auto-resolver.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore Android project
+        run: |
+          base64 -d AlphaRedeAutoResolver-project.zip.b64 > project.zip
+          unzip -q project.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        working-directory: AlphaRedeAutoResolver
+        run: gradle --no-daemon assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlphaRedeAutoResolver-apk
+          path: AlphaRedeAutoResolver/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
