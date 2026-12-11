@@ -20,20 +20,26 @@ public class MainActivity extends Activity {
   TextView ram, storage, battery, temp, shizukuStatus, modeStatus;
   String activeMode="Equilíbrio";
   final int REQ=71;
-  final Shizuku.UserServiceArgs serviceArgs = new Shizuku.UserServiceArgs(new ComponentName("br.com.zeronexus.optimizer", PrivilegedService.class.getName())).tag("void-adb-black").version(1).daemon(false);
+  final Shizuku.UserServiceArgs serviceArgs = new Shizuku.UserServiceArgs(new ComponentName("br.com.zeronexus.optimizer", PrivilegedService.class.getName())).tag("void-adb-black").version(2).processNameSuffix("void_shell").daemon(false);
   final ServiceConnection serviceConnection = new ServiceConnection(){
     @Override public void onServiceConnected(ComponentName name, android.os.IBinder binder){
+      Parcel data=Parcel.obtain(), reply=Parcel.obtain();
       try {
-        android.os.Parcel data=android.os.Parcel.obtain(), reply=android.os.Parcel.obtain();
         data.writeInterfaceToken("br.com.zeronexus.optimizer.PRIVILEGED");
         data.writeString(pendingCommand);
-        binder.transact(1,data,reply,0);
+        if(!binder.transact(1,data,reply,0)) throw new IllegalStateException("O serviço não aceitou o comando.");
         reply.readException();
         int code=reply.readInt();
-        toast(code==0?pendingSuccessMessage:"O Android recusou o comando. Nenhuma alteração foi confirmada.");
-        data.recycle(); reply.recycle();
+        String output=reply.readString();
+        if(code==0) toast(pendingSuccessMessage);
+        else toast("Comando recusado (código "+code+"). "+(output==null?"":output));
       } catch(Exception e){toast("Falha Shizuku: "+e.getMessage());}
-      finally { Shizuku.unbindUserService(serviceArgs,serviceConnection,true); }
+      finally {
+        data.recycle();
+        reply.recycle();
+        try { Shizuku.unbindUserService(serviceArgs,serviceConnection,true); }
+        catch(Throwable ignored) {}
+      }
     }
     @Override public void onServiceDisconnected(ComponentName name){ updateShizuku(); }
   };
@@ -120,24 +126,31 @@ public class MainActivity extends Activity {
     try { boolean alive=Shizuku.pingBinder(); if(shizukuStatus!=null)shizukuStatus.setText("SHIZUKU: "+(alive?(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED?"CONECTADO / AUTORIZADO":"CONECTADO / AUTORIZAÇÃO PENDENTE"):"NÃO CONECTADO")); }
     catch(Throwable e){if(shizukuStatus!=null)shizukuStatus.setText("SHIZUKU: INDISPONÍVEL");}
   }
+  boolean ensureShizuku(){
+    try {
+      if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return false;}
+      if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku.");return false;}
+      return true;
+    } catch(Throwable error){toast("Falha ao verificar Shizuku: "+error.getMessage());return false;}
+  }
   void runMaintenance(){
-    if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return;}
-    if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku.");return;}
+    if(!ensureShizuku())return;
     pendingCommand="maintenance";
     pendingSuccessMessage="Solicitação de manutenção enviada ao Android.";
-    try{Shizuku.bindUserService(serviceArgs,serviceConnection);}
-    catch(Exception e){toast("Não foi possível iniciar o serviço Shizuku: "+e.getMessage());}
+    bindServiceSafely();
   }
   void applyMode(String mode){
     if(!mode.equals("Performance")&&!mode.equals("Equilíbrio")&&!mode.equals("Economia de bateria")) return;
-    if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return;}
-    if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku e aplique o perfil novamente.");return;}
+    if(!ensureShizuku())return;
     activeMode=mode;
     if(modeStatus!=null) modeStatus.setText("PERFIL ATIVO: "+mode.toUpperCase(Locale.ROOT));
     pendingCommand=mode.equals("Performance")?"performance":mode.equals("Economia de bateria")?"battery":"balanced";
     pendingSuccessMessage="Perfil "+mode+" aplicado pelo Shizuku.";
+    bindServiceSafely();
+  }
+  void bindServiceSafely(){
     try { Shizuku.bindUserService(serviceArgs,serviceConnection); }
-    catch(Exception e){toast("Falha ao iniciar serviço Shizuku: "+e.getMessage());}
+    catch(Throwable e){toast("Não foi possível iniciar o serviço Shizuku: "+e.getMessage());}
   }
   void open(String action){try{startActivity(new Intent(action));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
   void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
