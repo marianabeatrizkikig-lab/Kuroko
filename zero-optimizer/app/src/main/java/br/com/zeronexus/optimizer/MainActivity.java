@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    private String addMetric(String label, String initial) {
+    private TextView addMetric(String label, String initial) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(13), dp(16), dp(13));
@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         if (label.contains("RAM")) memoryValue = value;
         else if (label.contains("ARMAZENAMENTO")) storageValue = value;
         else batteryValue = value;
-        return initial;
+        return value;
     }
 
     private void addButton(String label, View.OnClickListener listener) {
