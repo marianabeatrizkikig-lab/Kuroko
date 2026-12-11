@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
     LinearLayout stats=row(); stats.addView(metric("RAM DISPONÍVEL","Lendo...",true),new LinearLayout.LayoutParams(0,-2,1));View sep=new View(this);stats.addView(sep,new LinearLayout.LayoutParams(dp(8),1));stats.addView(metric("ARMAZENAMENTO","Lendo...",false),new LinearLayout.LayoutParams(0,-2,1));hero.addView(stats);root.addView(hero);gap(root,14);
     LinearLayout small=row();small.addView(metric("BATERIA","--",false),new LinearLayout.LayoutParams(0,-2,1));View sp=new View(this);small.addView(sp,new LinearLayout.LayoutParams(dp(8),1));small.addView(metric("TEMP. BATERIA","--",false),new LinearLayout.LayoutParams(0,-2,1));root.addView(small);gap(root,22);
     root.addView(txt("MODOS DE OPERAÇÃO",12,WHITE,true));gap(root,10);
-    modes=col();String[] names={"Equilíbrio","Performance","Economia","Jogos","Controle térmico"};String[] desc={"Uso diário estável","Animações mais rápidas","Interface econômica","Resposta visual ágil","Evita carga extra desnecessária"};
+    modes=col();String[] names={"Performance","Equilíbrio","Economia de bateria"};String[] desc={"Resposta visual rápida; sem forçar clocks","Configuração padrão para uso diário","Ativa economia de energia do Android"};
     for(int i=0;i<names.length;i++){final String n=names[i];LinearLayout item=row();item.setPadding(dp(14),dp(12),dp(14),dp(12));item.setBackground(shape(PANEL,0xFF202B39));LinearLayout words=col();words.addView(txt(n,14,WHITE,true));words.addView(txt(desc[i],10,MUTED,false));item.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView select=txt("APLICAR  ›",10,CYAN,true);item.addView(select);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);modes.addView(item,p);item.setOnClickListener(v->applyMode(n));}
     root.addView(modes);gap(root,14);
     root.addView(txt("FERRAMENTAS",12,WHITE,true));gap(root,10);
@@ -123,18 +123,24 @@ public class MainActivity extends Activity {
   void runMaintenance(){
     if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return;}
     if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku.");return;}
-    pendingCommand="cmd package bg-dexopt-job";
+    pendingCommand="maintenance";
     pendingSuccessMessage="Solicitação de manutenção enviada ao Android.";
     try{Shizuku.bindUserService(serviceArgs,serviceConnection);}
     catch(Exception e){toast("Não foi possível iniciar o serviço Shizuku: "+e.getMessage());}
   }
-  void applyMode(String mode){activeMode=mode;modeStatus.setText("PERFIL ATIVO: "+mode.toUpperCase(Locale.ROOT));if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return;}if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o ZERO no Shizuku.");return;}
-    String scale=mode.equals("Performance")||mode.equals("Jogos")?"0.5":mode.equals("Economia")?"0.5":"1.0";
-    if(mode.equals("Controle térmico")){toast("Perfil térmico: monitoramento ativo; nenhum clock será forçado.");return;}
-    String cmd="settings put global window_animation_scale "+scale+"; settings put global transition_animation_scale "+scale+"; settings put global animator_duration_scale "+scale;
-    pendingCommand=cmd; pendingSuccessMessage="Perfil "+mode+" aplicado."; try{Shizuku.bindUserService(serviceArgs,serviceConnection);}catch(Exception e){toast("Não foi possível iniciar serviço Shizuku: "+e.getMessage());}updateShizuku();}
+  void applyMode(String mode){
+    if(!mode.equals("Performance")&&!mode.equals("Equilíbrio")&&!mode.equals("Economia de bateria")) return;
+    if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return;}
+    if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku e aplique o perfil novamente.");return;}
+    activeMode=mode;
+    if(modeStatus!=null) modeStatus.setText("PERFIL ATIVO: "+mode.toUpperCase(Locale.ROOT));
+    pendingCommand=mode.equals("Performance")?"performance":mode.equals("Economia de bateria")?"battery":"balanced";
+    pendingSuccessMessage="Perfil "+mode+" aplicado pelo Shizuku.";
+    try { Shizuku.bindUserService(serviceArgs,serviceConnection); }
+    catch(Exception e){toast("Falha ao iniciar serviço Shizuku: "+e.getMessage());}
+  }
   void open(String action){try{startActivity(new Intent(action));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
   void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
   @Override protected void onResume(){super.onResume();refresh();updateShizuku();}
-  @Override protected void onDestroy(){Shizuku.removeRequestPermissionResultListener(permissionListener);super.onDestroy();}
+  @Override protected void onDestroy(){try{Shizuku.removeRequestPermissionResultListener(permissionListener);}catch(Throwable ignored){}super.onDestroy();}
 }
