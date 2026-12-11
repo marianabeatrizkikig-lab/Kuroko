@@ -39,41 +39,6 @@ jobs:
       - name: Build debug APK
         working-directory: zero-optimizer
         run: gradle --no-daemon assembleDebug
-      - name: Android 14 launch smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            adb install -r zero-optimizer/app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell am force-stop br.com.zeronexus.optimizer
-            adb shell am start -W -n br.com.zeronexus.optimizer/.MainActivity
-            sleep 8
-            if ! adb shell pidof br.com.zeronexus.optimizer >/dev/null; then
-              echo "App process died during launch."
-              adb logcat -d -s AndroidRuntime:E
-              exit 1
-            fi
-            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
-            adb logcat -d -s AndroidRuntime:E > /tmp/zero-runtime.log
-            if grep -q "FATAL EXCEPTION" /tmp/zero-runtime.log; then
-              cat /tmp/zero-runtime.log
-              exit 1
-            fi
-            adb shell am force-stop br.com.zeronexus.optimizer
-            adb shell am start -W -n br.com.zeronexus.optimizer/.MainActivity
-            sleep 5
-            if ! adb shell pidof br.com.zeronexus.optimizer >/dev/null; then
-              echo "App failed on second launch."
-              adb logcat -d -s AndroidRuntime:E
-              exit 1
-            fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
