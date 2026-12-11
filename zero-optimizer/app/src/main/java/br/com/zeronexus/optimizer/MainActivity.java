@@ -3,6 +3,8 @@ package br.com.zeronexus.optimizer;
 import android.app.*;
 import android.app.ActivityManager.MemoryInfo;
 import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.*;
@@ -18,6 +20,24 @@ public class MainActivity extends Activity {
   TextView ram, storage, battery, temp, shizukuStatus, modeStatus;
   String activeMode="Equilíbrio";
   final int REQ=71;
+  final Shizuku.UserServiceArgs serviceArgs = new Shizuku.UserServiceArgs(new ComponentName("br.com.zeronexus.optimizer", PrivilegedService.class.getName())).tag("void-adb-black").version(1).daemon(false);
+  final ServiceConnection serviceConnection = new ServiceConnection(){
+    @Override public void onServiceConnected(ComponentName name, android.os.IBinder binder){
+      try {
+        android.os.Parcel data=android.os.Parcel.obtain(), reply=android.os.Parcel.obtain();
+        data.writeInterfaceToken("br.com.zeronexus.optimizer.PRIVILEGED");
+        data.writeString(pendingCommand);
+        binder.transact(1,data,reply,0);
+        reply.readException();
+        int code=reply.readInt();
+        toast(code==0?"Perfil "+activeMode+" aplicado.":"Falha ao aplicar ajustes.");
+        data.recycle(); reply.recycle();
+      } catch(Exception e){toast("Falha Shizuku: "+e.getMessage());}
+      finally { Shizuku.unbindUserService(serviceArgs,serviceConnection,true); }
+    }
+    @Override public void onServiceDisconnected(ComponentName name){ updateShizuku(); }
+  };
+  String pendingCommand="";
   final Shizuku.OnRequestPermissionResultListener permissionListener=(requestCode, grantResult)->{
     if(requestCode==REQ){ updateShizuku(); if(grantResult==PackageManager.PERMISSION_GRANTED) toast("Shizuku autorizado."); else toast("Permissão Shizuku negada.");}
   };
@@ -60,7 +80,7 @@ public class MainActivity extends Activity {
     String scale=mode.equals("Performance")||mode.equals("Jogos")?"0.5":mode.equals("Economia")?"0.5":"1.0";
     if(mode.equals("Controle térmico")){toast("Perfil térmico: monitoramento ativo; nenhum clock será forçado.");return;}
     String cmd="settings put global window_animation_scale "+scale+"; settings put global transition_animation_scale "+scale+"; settings put global animator_duration_scale "+scale;
-    try{Process p=Shizuku.newProcess(new String[]{"sh","-c",cmd},null,null);int code=p.waitFor();toast(code==0?"Perfil "+mode+" aplicado.":"Falha ao aplicar ajustes.");}catch(Exception e){toast("Falha Shizuku: "+e.getMessage());}updateShizuku();}
+    pendingCommand=cmd; try{Shizuku.bindUserService(serviceArgs,serviceConnection);}catch(Exception e){toast("Não foi possível iniciar serviço Shizuku: "+e.getMessage());}updateShizuku();}
   void open(String action){try{startActivity(new Intent(action));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
   void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
   @Override protected void onResume(){super.onResume();refresh();updateShizuku();}
