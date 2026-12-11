@@ -1,9 +1,3 @@
-# ZERO Optimizer
-
-Aplicativo Android leve para acompanhar RAM, armazenamento e bateria e abrir as ferramentas oficiais do Android para gerenciamento.
-
-## Compilar
-O workflow GitHub Actions `ZERO Optimizer APK` compila o APK de depuração em cada push que altera esta pasta. O arquivo `app-debug.apk` é publicado como artefato da execução.
-
-## Limites do Android
-Um app comum não pode encerrar à força qualquer processo, desativar serviços do sistema ou apagar caches privados de outros apps. Por segurança, o ZERO direciona para as telas oficiais do Android. Não exige root.
+# VOID ADB BLACK
+Build Android APK via GitHub Actions. Original interface and implementation.
+Features: RAM/storage/battery/temperature dashboard, safe Android settings shortcuts, Shizuku permission check and reversible animation-scale profiles. No module channel, no forced CPU/GPU clocks, no indiscriminate process killing.
