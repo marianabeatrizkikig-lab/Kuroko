@@ -5,3 +5,6 @@ Features: RAM/storage/battery/temperature dashboard, safe Android settings short
 Build note: AndroidX is enabled in `gradle.properties` for the Shizuku API dependency.
 
 Build configuration updated for Shizuku API minSdk 24.
+
+
+Build update: Shizuku commands now execute through a dedicated UserService.
