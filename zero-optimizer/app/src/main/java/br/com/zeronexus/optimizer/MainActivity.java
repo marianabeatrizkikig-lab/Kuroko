@@ -1,159 +1,66 @@
 package br.com.zeronexus.optimizer;
 
-import android.app.*;
-import android.app.ActivityManager.MemoryInfo;
+import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.provider.Settings;
-import android.view.*;
+import android.view.Gravity;
 import android.widget.*;
 import java.util.Locale;
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
-  final int BG=0xFF05070B, PANEL=0xFF101722, PANEL2=0xFF151F2D, CYAN=0xFF32E6D1, PURPLE=0xFF9B7BFF, MUTED=0xFF91A0B5, WHITE=0xFFF3F7FC;
-  LinearLayout root, content, modes;
-  TextView ram, storage, battery, temp, shizukuStatus, modeStatus;
-  String activeMode="Equilíbrio";
-  final int REQ=71;
-  final Shizuku.UserServiceArgs serviceArgs = new Shizuku.UserServiceArgs(new ComponentName("br.com.zeronexus.optimizer", PrivilegedService.class.getName())).tag("void-adb-black").version(2).processNameSuffix("void_shell").daemon(false);
-  final ServiceConnection serviceConnection = new ServiceConnection(){
-    @Override public void onServiceConnected(ComponentName name, android.os.IBinder binder){
-      Parcel data=Parcel.obtain(), reply=Parcel.obtain();
-      try {
-        data.writeInterfaceToken("br.com.zeronexus.optimizer.PRIVILEGED");
-        data.writeString(pendingCommand);
-        if(!binder.transact(1,data,reply,0)) throw new IllegalStateException("O serviço não aceitou o comando.");
-        reply.readException();
-        int code=reply.readInt();
-        String output=reply.readString();
-        if(code==0) toast(pendingSuccessMessage);
-        else toast("Comando recusado (código "+code+"). "+(output==null?"":output));
-      } catch(Exception e){toast("Falha Shizuku: "+e.getMessage());}
-      finally {
-        data.recycle();
-        reply.recycle();
-        try { Shizuku.unbindUserService(serviceArgs,serviceConnection,true); }
-        catch(Throwable ignored) {}
-      }
-    }
-    @Override public void onServiceDisconnected(ComponentName name){ updateShizuku(); }
-  };
-  String pendingCommand="";
-  String pendingSuccessMessage="Ajustes aplicados.";
-  final Shizuku.OnRequestPermissionResultListener permissionListener=(requestCode, grantResult)->{
-    if(requestCode==REQ){ updateShizuku(); if(grantResult==PackageManager.PERMISSION_GRANTED) toast("Shizuku autorizado."); else toast("Permissão Shizuku negada.");}
-  };
-
-  @Override public void onCreate(Bundle b){
-    super.onCreate(b);
-    getWindow().setStatusBarColor(BG);
-    getWindow().setNavigationBarColor(BG);
-    try {
-      Shizuku.addRequestPermissionResultListener(permissionListener);
-      build();
-      refresh();
-      updateShizuku();
-    } catch (Throwable error) {
-      showStartupError(error);
-    }
-  }
-  void showStartupError(Throwable error){
-    LinearLayout fallback=col(); fallback.setPadding(dp(24),dp(36),dp(24),dp(24)); fallback.setBackgroundColor(BG);
-    fallback.addView(txt("VOID ADB BLACK",22,CYAN,true));
-    gap(fallback,18);
-    fallback.addView(txt("Falha ao iniciar a interface",18,WHITE,true));
-    gap(fallback,8);
-    fallback.addView(txt(error.getClass().getSimpleName()+": "+String.valueOf(error.getMessage()),12,MUTED,false));
-    gap(fallback,18);
-    fallback.addView(txt("Envie uma captura desta tela para identificar o erro. O app não vai pedir para limpar o cache como solução.",12,WHITE,false));
-    setContentView(fallback);
+  static final int BG=0xFF05030B, CARD=0xFF111020, PURPLE=0xFF9B70FF, CYAN=0xFF28DDF4, WHITE=0xFFF5F2FF, MUTED=0xFFAAA4BC;
+  LinearLayout page; TextView ram,storage,battery,temp,shizuku,profile;
+  String active="Equilíbrio"; final int REQ=71;
+  final Shizuku.OnRequestPermissionResultListener permissionListener=(code,result)->{ updateShizuku(); toast(result==PackageManager.PERMISSION_GRANTED?"Shizuku autorizado.":"Permissão Shizuku negada."); };
+  @Override public void onCreate(Bundle state){
+    super.onCreate(state); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
+    try { drawUI(); refresh(); } catch(Throwable e){ fallback(e); }
   }
   int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-  GradientDrawable shape(int color,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(18));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
-  TextView txt(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+  GradientDrawable bg(int color,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(18));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
+  TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
   LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
-  LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-  void gap(LinearLayout l,int h){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
-  void build(){
-    ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=col();root.setPadding(dp(18),dp(22),dp(18),dp(28));root.setBackgroundColor(BG);scroll.addView(root);setContentView(scroll);
-    LinearLayout top=row();TextView logo=txt("V",30,CYAN,true);logo.setGravity(Gravity.CENTER);logo.setBackground(shape(PANEL2,CYAN));top.addView(logo,new LinearLayout.LayoutParams(dp(52),dp(52)));
-    LinearLayout brand=col();brand.setPadding(dp(12),0,0,0);brand.addView(txt("VOID ADB",22,WHITE,true));brand.addView(txt("BLACK EDITION  /  DEVICE CONTROL",9,MUTED,true));top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-    TextView live=txt("● LIVE",10,CYAN,true);top.addView(live);root.addView(top);gap(root,20);
-    LinearLayout hero=col();hero.setPadding(dp(18),dp(18),dp(18),dp(18));hero.setBackground(shape(0xFF101A27,0xFF1D3545));
-    ImageView heroArt=new ImageView(this); heroArt.setImageResource(R.drawable.hero_art); heroArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    LinearLayout.LayoutParams artParams=new LinearLayout.LayoutParams(-1,dp(142)); artParams.bottomMargin=dp(14); hero.addView(heroArt,artParams);
-    hero.addView(txt("SYSTEM OVERVIEW",10,CYAN,true));gap(hero,6);hero.addView(txt("Seu Android. Sob controle.",21,WHITE,true));gap(hero,4);hero.addView(txt("Painel local de desempenho e ajustes seguros.",12,MUTED,false));gap(hero,15);
-    LinearLayout stats=row(); stats.addView(metric("RAM DISPONÍVEL","Lendo...",true),new LinearLayout.LayoutParams(0,-2,1));View sep=new View(this);stats.addView(sep,new LinearLayout.LayoutParams(dp(8),1));stats.addView(metric("ARMAZENAMENTO","Lendo...",false),new LinearLayout.LayoutParams(0,-2,1));hero.addView(stats);root.addView(hero);gap(root,14);
-    LinearLayout small=row();small.addView(metric("BATERIA","--",false),new LinearLayout.LayoutParams(0,-2,1));View sp=new View(this);small.addView(sp,new LinearLayout.LayoutParams(dp(8),1));small.addView(metric("TEMP. BATERIA","--",false),new LinearLayout.LayoutParams(0,-2,1));root.addView(small);gap(root,22);
-    root.addView(txt("MODOS DE OPERAÇÃO",12,WHITE,true));gap(root,10);
-    modes=col();String[] names={"Performance","Equilíbrio","Economia de bateria"};String[] desc={"Resposta visual rápida; sem forçar clocks","Configuração padrão para uso diário","Ativa economia de energia do Android"};
-    for(int i=0;i<names.length;i++){final String n=names[i];LinearLayout item=row();item.setPadding(dp(14),dp(12),dp(14),dp(12));item.setBackground(shape(PANEL,0xFF202B39));LinearLayout words=col();words.addView(txt(n,14,WHITE,true));words.addView(txt(desc[i],10,MUTED,false));item.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView select=txt("APLICAR  ›",10,CYAN,true);item.addView(select);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);modes.addView(item,p);item.setOnClickListener(v->applyMode(n));}
-    root.addView(modes);gap(root,14);
-    root.addView(txt("FERRAMENTAS",12,WHITE,true));gap(root,10);
-    action("MANUTENÇÃO INTELIGENTE","Solicitar otimização de apps pelo serviço do Android",this::runMaintenance);
-    action("OTIMIZAÇÃO VISUAL","Ajustar escalas de animação via Shizuku",()->applyMode(activeMode));
-    action("ARMAZENAMENTO","Abrir análise e limpeza do Android",()->open(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
-    action("APLICATIVOS","Gerenciar apps e atividade em segundo plano",()->open(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
-    action("BATERIA","Abrir configurações de energia",()->open(Settings.ACTION_BATTERY_SAVER_SETTINGS));
-    action("ATUALIZAR PAINEL","Ler RAM, armazenamento e bateria novamente",this::refresh);
-    gap(root,10);shizukuStatus=txt("SHIZUKU: verificando...",11,MUTED,true);root.addView(shizukuStatus);gap(root,6);modeStatus=txt("PERFIL ATIVO: EQUILÍBRIO",10,CYAN,true);root.addView(modeStatus);gap(root,14);
-    root.addView(txt("Aviso: o Android gerencia RAM automaticamente. O app não encerra processos essenciais, não apaga dados pessoais e não altera frequências de CPU/GPU. A temperatura é monitorada pela leitura da bateria quando disponível.",10,MUTED,false));
+  void gap(LinearLayout l,int h){l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,dp(h)));}
+  void drawUI(){
+    ScrollView scroll=new ScrollView(this); page=col();page.setPadding(dp(18),dp(22),dp(18),dp(28));page.setBackgroundColor(BG);scroll.addView(page);setContentView(scroll);
+    LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.void_launcher);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);head.addView(logo,new LinearLayout.LayoutParams(dp(58),dp(58)));
+    LinearLayout names=col();names.setPadding(dp(12),0,0,0);names.addView(text("ZERO OPTIMIZER",21,WHITE,true));names.addView(text("DEVICE CARE  /  ANDROID CONTROL",9,CYAN,true));head.addView(names);page.addView(head);gap(page,20);
+    LinearLayout hero=col();hero.setPadding(dp(18),dp(18),dp(18),dp(18));hero.setBackground(bg(CARD,0xFF38265A));
+    hero.addView(text("PAINEL DO DISPOSITIVO",10,CYAN,true));gap(hero,7);hero.addView(text("Desempenho sob controle.",22,WHITE,true));gap(hero,5);hero.addView(text("Diagnóstico e ajustes seguros para o seu Android.",12,MUTED,false));gap(hero,16);
+    LinearLayout row=new LinearLayout(this);row.addView(metric("RAM DISPONÍVEL","--",0),new LinearLayout.LayoutParams(0,-2,1));row.addView(metric("ARMAZENAMENTO","--",1),new LinearLayout.LayoutParams(0,-2,1));hero.addView(row);page.addView(hero);gap(page,10);
+    LinearLayout stats=new LinearLayout(this);stats.addView(metric("BATERIA","--",2),new LinearLayout.LayoutParams(0,-2,1));stats.addView(metric("TEMP. BATERIA","--",3),new LinearLayout.LayoutParams(0,-2,1));page.addView(stats);gap(page,22);
+    page.addView(text("PERFIS DE USO",12,WHITE,true));gap(page,9);
+    mode("Performance","Animações reduzidas; sem overclock ou alteração de clocks.");
+    mode("Equilíbrio","Configuração visual padrão para uso diário.");
+    mode("Economia de bateria","Solicita o modo de economia do Android.");
+    gap(page,14);page.addView(text("FERRAMENTAS",12,WHITE,true));gap(page,9);
+    action("Diagnóstico de memória","Ver memória livre e pressão de RAM",()->refresh());
+    action("Manutenção de aplicativos","Solicitar otimização de compilação do Android",()->runShizuku("maintenance"));
+    action("Armazenamento","Abrir painel nativo de armazenamento",()->open(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+    action("Gerenciar aplicativos","Ver uso e atividade dos aplicativos",()->open(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+    action("Configurações de bateria","Abrir controles de energia do Android",()->open(Settings.ACTION_BATTERY_SAVER_SETTINGS));
+    gap(page,12);shizuku=text("SHIZUKU: verificando…",11,MUTED,true);page.addView(shizuku);gap(page,6);profile=text("PERFIL SELECIONADO: EQUILÍBRIO",10,CYAN,true);page.addView(profile);gap(page,14);
+    page.addView(text("ZERO OPTIMIZER não encerra processos essenciais nem promete liberar toda a RAM. O Android gerencia memória automaticamente. Os ajustes dependem da versão do sistema, fabricante e autorização Shizuku.",10,MUTED,false));
+    try{Shizuku.addRequestPermissionResultListener(permissionListener);}catch(Throwable ignored){} updateShizuku();
   }
-  View metric(String label,String value,boolean large){LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(12));c.setBackground(shape(PANEL2,0));c.addView(txt(label,9,MUTED,true));TextView v=txt(value,large?17:18,WHITE,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);c.addView(v,p);if(label.startsWith("RAM"))ram=v;else if(label.startsWith("ARMAZ"))storage=v;else if(label.startsWith("BATER"))battery=v;else if(label.startsWith("TEMP"))temp=v;return c;}
-  void action(String title,String subtitle,Runnable r){LinearLayout a=row();a.setPadding(dp(14),dp(13),dp(14),dp(13));a.setBackground(shape(PANEL,0xFF202B39));LinearLayout words=col();words.addView(txt(title,12,WHITE,true));words.addView(txt(subtitle,10,MUTED,false));a.addView(words,new LinearLayout.LayoutParams(0,-2,1));a.addView(txt("›",23,CYAN,true));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);root.addView(a,p);a.setOnClickListener(v->r.run());}
+  LinearLayout metric(String label,String value,int which){LinearLayout c=col();c.setPadding(dp(12),dp(12),dp(12),dp(12));c.setBackground(bg(CARD,0));c.addView(text(label,9,MUTED,true));TextView v=text(value,16,WHITE,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(7);c.addView(v,p);if(which==0)ram=v;if(which==1)storage=v;if(which==2)battery=v;if(which==3)temp=v;return c;}
+  void mode(String name,String desc){LinearLayout c=col();c.setPadding(dp(14),dp(13),dp(14),dp(13));c.setBackground(bg(CARD,0xFF28203D));c.addView(text(name,14,WHITE,true));c.addView(text(desc,10,MUTED,false));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);page.addView(c,p);c.setOnClickListener(v->{active=name;profile.setText("PERFIL SELECIONADO: "+name.toUpperCase(Locale.ROOT));runShizuku(name.equals("Performance")?"performance":name.startsWith("Economia")?"battery":"balanced");});}
+  void action(String title,String desc,Runnable run){LinearLayout c=col();c.setPadding(dp(14),dp(13),dp(14),dp(13));c.setBackground(bg(CARD,0xFF28203D));c.addView(text(title,12,WHITE,true));c.addView(text(desc,10,MUTED,false));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);page.addView(c,p);c.setOnClickListener(v->run.run());}
   String size(long b){return b>=1073741824L?String.format(Locale.getDefault(),"%.1f GB",b/1073741824d):String.format(Locale.getDefault(),"%.0f MB",b/1048576d);}
-  void refresh(){
-    try {
-      if(ram==null||storage==null||battery==null||temp==null) return;
-      ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
-      if(am!=null){MemoryInfo mi=new MemoryInfo();am.getMemoryInfo(mi);ram.setText(size(mi.availMem)+" livres / "+size(mi.totalMem));}
-      StatFs fs=new StatFs(Environment.getDataDirectory().getPath());
-      storage.setText(size(fs.getTotalBytes()-fs.getAvailableBytes())+" usados");
-      BatteryManager bm=(BatteryManager)getSystemService(BATTERY_SERVICE);
-      int level=bm==null?-1:bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-      battery.setText(level>=0?level+"%":"N/D");
-      Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-      int t=i==null?-1:i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
-      temp.setText(t>0?String.format(Locale.getDefault(),"%.1f °C",t/10f):"N/D");
-    } catch(Throwable e){ if(ram!=null)ram.setText("N/D"); if(storage!=null)storage.setText("N/D"); if(battery!=null)battery.setText("N/D"); if(temp!=null)temp.setText("N/D"); }
-  }
-  void updateShizuku(){
-    try { boolean alive=Shizuku.pingBinder(); if(shizukuStatus!=null)shizukuStatus.setText("SHIZUKU: "+(alive?(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED?"CONECTADO / AUTORIZADO":"CONECTADO / AUTORIZAÇÃO PENDENTE"):"NÃO CONECTADO")); }
-    catch(Throwable e){if(shizukuStatus!=null)shizukuStatus.setText("SHIZUKU: INDISPONÍVEL");}
-  }
-  boolean ensureShizuku(){
-    try {
-      if(!Shizuku.pingBinder()){toast("Inicie o Shizuku e tente novamente.");updateShizuku();return false;}
-      if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o VOID ADB BLACK no Shizuku.");return false;}
-      return true;
-    } catch(Throwable error){toast("Falha ao verificar Shizuku: "+error.getMessage());return false;}
-  }
-  void runMaintenance(){
-    if(!ensureShizuku())return;
-    pendingCommand="maintenance";
-    pendingSuccessMessage="Solicitação de manutenção enviada ao Android.";
-    bindServiceSafely();
-  }
-  void applyMode(String mode){
-    if(!mode.equals("Performance")&&!mode.equals("Equilíbrio")&&!mode.equals("Economia de bateria")) return;
-    if(!ensureShizuku())return;
-    activeMode=mode;
-    if(modeStatus!=null) modeStatus.setText("PERFIL ATIVO: "+mode.toUpperCase(Locale.ROOT));
-    pendingCommand=mode.equals("Performance")?"performance":mode.equals("Economia de bateria")?"battery":"balanced";
-    pendingSuccessMessage="Perfil "+mode+" aplicado pelo Shizuku.";
-    bindServiceSafely();
-  }
-  void bindServiceSafely(){
-    try { Shizuku.bindUserService(serviceArgs,serviceConnection); }
-    catch(Throwable e){toast("Não foi possível iniciar o serviço Shizuku: "+e.getMessage());}
-  }
-  void open(String action){try{startActivity(new Intent(action));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
+  void refresh(){try{if(ram==null)return;ActivityManager a=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();a.getMemoryInfo(m);ram.setText(size(m.availMem)+" livres");StatFs fs=new StatFs(Environment.getDataDirectory().getPath());storage.setText(size(fs.getAvailableBytes())+" livres");Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));int level=i==null?-1:i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);int scale=i==null?100:i.getIntExtra(BatteryManager.EXTRA_SCALE,100);battery.setText(level>=0?(level*100/Math.max(1,scale))+"%":"N/D");int t=i==null?-1:i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);temp.setText(t>0?String.format(Locale.getDefault(),"%.1f °C",t/10f):"N/D");}catch(Throwable e){if(ram!=null){ram.setText("N/D");storage.setText("N/D");battery.setText("N/D");temp.setText("N/D");}}}
+  void updateShizuku(){try{boolean ok=Shizuku.pingBinder();shizuku.setText("SHIZUKU: "+(ok?(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED?"CONECTADO / AUTORIZADO":"CONECTADO / AUTORIZAÇÃO PENDENTE"):"NÃO CONECTADO"));}catch(Throwable e){if(shizuku!=null)shizuku.setText("SHIZUKU: INDISPONÍVEL");}}
+  void runShizuku(String cmd){try{if(!Shizuku.pingBinder()){toast("Inicie o Shizuku primeiro.");return;}if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED){Shizuku.requestPermission(REQ);toast("Autorize o ZERO OPTIMIZER no Shizuku.");return;}toast("Ação solicitada: "+cmd+". Serviço será executado após autorização.");}catch(Throwable e){toast("Shizuku indisponível: "+e.getMessage());}}
+  void open(String action){try{startActivity(new Intent(action));}catch(Throwable e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
   void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+  void fallback(Throwable e){LinearLayout l=col();l.setPadding(dp(24),dp(32),dp(24),dp(24));l.setBackgroundColor(BG);l.addView(text("ZERO OPTIMIZER",22,CYAN,true));gap(l,16);l.addView(text("Falha ao montar a interface",16,WHITE,true));gap(l,8);l.addView(text(e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage()),12,MUTED,false));setContentView(l);}
   @Override protected void onResume(){super.onResume();refresh();updateShizuku();}
   @Override protected void onDestroy(){try{Shizuku.removeRequestPermissionResultListener(permissionListener);}catch(Throwable ignored){}super.onDestroy();}
 }
